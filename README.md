@@ -13,8 +13,6 @@ When Pi is started with `--minimal`, the extension:
 - Disables all tools and strips tool definitions from provider requests.
 - Replaces the system prompt with the configured one, `You are a concise
   assistant.` by default.
-- Replaces the default header with `π minimal · llama-swap/local · thinking off`.
-
 Without the flag the extension does nothing.
 
 ## Configuration

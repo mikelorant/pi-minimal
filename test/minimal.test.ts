@@ -54,24 +54,17 @@ function createHarness(): { harness: Harness; pi: ExtensionAPI } {
   return { harness, pi };
 }
 
-function createContext(options: { hasUI: boolean; model?: unknown }) {
+function createContext(options: { model?: unknown }) {
   const found: [string, string][] = [];
-  const headers: unknown[] = [];
   const ctx = {
-    hasUI: options.hasUI,
     modelRegistry: {
       find(provider: string, id: string) {
         found.push([provider, id]);
         return options.model;
       },
     },
-    ui: {
-      setHeader(factory: unknown) {
-        headers.push(factory);
-      },
-    },
   };
-  return { ctx, found, headers };
+  return { ctx, found };
 }
 
 function handler(harness: Harness, event: string): Handler {
@@ -111,11 +104,10 @@ describe("minimal extension", () => {
 
   describe("when --minimal is false", () => {
     it("session_start is a no-op", async () => {
-      const { ctx, found, headers } = createContext({ hasUI: true, model: localModel });
+      const { ctx, found } = createContext({ model: localModel });
       const result = await handler(harness, "session_start")({}, ctx);
       assert.equal(result, undefined);
       assert.deepEqual(found, []);
-      assert.deepEqual(headers, []);
       assert.deepEqual(harness.calls, []);
     });
 
@@ -140,23 +132,22 @@ describe("minimal extension", () => {
 
     describe("session_start", () => {
       it("looks up llama-swap/local", async () => {
-        const { ctx, found } = createContext({ hasUI: false, model: localModel });
+        const { ctx, found } = createContext({ model: localModel });
         await handler(harness, "session_start")({}, ctx);
         assert.deepEqual(found, [["llama-swap", "local"]]);
       });
 
       it("throws when the model is missing", async () => {
-        const { ctx, headers } = createContext({ hasUI: true, model: undefined });
+        const { ctx } = createContext({ model: undefined });
         await assert.rejects(
           async () => handler(harness, "session_start")({}, ctx),
           /Local model not found/,
         );
         assert.deepEqual(harness.calls, []);
-        assert.deepEqual(headers, []);
       });
 
-      it("sets model, thinking off, no tools, and a header with UI", async () => {
-        const { ctx, headers } = createContext({ hasUI: true, model: localModel });
+      it("sets model, thinking off, and no tools", async () => {
+        const { ctx } = createContext({ model: localModel });
         await handler(harness, "session_start")({}, ctx);
 
         assert.deepEqual(harness.calls, [
@@ -164,28 +155,6 @@ describe("minimal extension", () => {
           { method: "setThinkingLevel", args: ["off"] },
           { method: "setActiveTools", args: [[]] },
         ]);
-        assert.equal(headers.length, 1);
-
-        const theme = {
-          fg: (color: string, text: string) => `<${color}>${text}</${color}>`,
-        };
-        const component = (headers[0] as any)(undefined, theme);
-        assert.deepEqual(component.render(80), [
-          "<accent>π minimal</accent><dim> · llama-swap/local · thinking off</dim>",
-          "",
-        ]);
-        assert.doesNotThrow(() => component.invalidate());
-      });
-
-      it("skips the header without UI", async () => {
-        const { ctx, headers } = createContext({ hasUI: false, model: localModel });
-        await handler(harness, "session_start")({}, ctx);
-
-        assert.deepEqual(
-          harness.calls.map((call) => call.method),
-          ["setModel", "setThinkingLevel", "setActiveTools"],
-        );
-        assert.deepEqual(headers, []);
       });
     });
 
@@ -283,25 +252,22 @@ describe("minimal extension with config overrides", () => {
     rmSync(tempRoot, { recursive: true, force: true });
   });
 
-  it("session_start uses the overridden provider and modelId in lookup and header", async () => {
+  it("session_start uses the overridden provider and modelId in lookup", async () => {
     writeUserConfig({ provider: "user-provider", modelId: "user-model" });
     writeProjectConfig({ modelId: "project-model" });
     const overriddenModel = { provider: "user-provider", id: "project-model" };
-    const { ctx, found, headers } = createContext({ hasUI: true, model: overriddenModel });
+    const { ctx, found } = createContext({ model: overriddenModel });
     (ctx as any).cwd = projectDir;
 
     await handler(harness, "session_start")({}, ctx);
 
     assert.deepEqual(found, [["user-provider", "project-model"]]);
     assert.deepEqual(harness.calls[0], { method: "setModel", args: [overriddenModel] });
-    const theme = { fg: (_color: string, text: string) => text };
-    const component = (headers[0] as any)(undefined, theme);
-    assert.deepEqual(component.render(80), ["π minimal · user-provider/project-model · thinking off", ""]);
   });
 
   it("before_agent_start and before_provider_request use the overridden systemPrompt", async () => {
     writeProjectConfig({ systemPrompt: "Project prompt." });
-    const { ctx } = createContext({ hasUI: false, model: localModel });
+    const { ctx } = createContext({ model: localModel });
     (ctx as any).cwd = projectDir;
     await handler(harness, "session_start")({}, ctx);
 

@@ -26,20 +26,6 @@ export default function (pi: ExtensionAPI) {
     await pi.setModel(model);
     pi.setThinkingLevel("off");
     pi.setActiveTools([]);
-
-    // Replace the default header.
-    if (ctx.hasUI) {
-      ctx.ui.setHeader((_tui, theme) => ({
-        render(_width: number): string[] {
-          return [
-            theme.fg("accent", "π minimal") +
-              theme.fg("dim", ` · ${provider}/${modelId} · thinking off`),
-            "",
-          ];
-        },
-        invalidate() {},
-      }));
-    }
   });
 
   pi.on("before_agent_start", async (_, ctx) => {

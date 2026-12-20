@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1]
+
+### Removed
+
+- The broken `ctx.ui.setHeader` call that replaced the default header
+  in `--minimal` mode; Pi's default header is now left untouched.
+
 ## [0.2.0]
 
 ### Added
