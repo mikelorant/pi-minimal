@@ -16,6 +16,7 @@ interface Harness {
   setBare(value: boolean): void;
   setActiveToolNames(names: string[]): void;
   setTools(tools: typeof piTools): void;
+  setCurrentThinkingLevel(level: string): void;
 }
 
 const localModel = { provider: "llama-swap", id: "local" };
@@ -40,6 +41,7 @@ function createHarness(): { harness: Harness; pi: ExtensionAPI } {
   let bareFlag = false;
   let activeToolNames = defaultActiveToolNames;
   let tools = piTools;
+  let thinkingLevel = "off";
   const harness: Harness = {
     flagRegistrations: [],
     handlers: new Map(),
@@ -55,6 +57,9 @@ function createHarness(): { harness: Harness; pi: ExtensionAPI } {
     },
     setTools(value) {
       tools = value;
+    },
+    setCurrentThinkingLevel(level) {
+      thinkingLevel = level;
     },
   };
 
@@ -80,8 +85,12 @@ function createHarness(): { harness: Harness; pi: ExtensionAPI } {
       harness.calls.push({ method: "setModel", args: [model] });
       return true;
     },
-    setThinkingLevel(level: unknown) {
+    setThinkingLevel(level: string) {
+      thinkingLevel = level;
       harness.calls.push({ method: "setThinkingLevel", args: [level] });
+    },
+    getThinkingLevel() {
+      return thinkingLevel;
     },
     setActiveTools(tools: unknown) {
       harness.calls.push({ method: "setActiveTools", args: [tools] });
@@ -200,11 +209,10 @@ describe("minimal extension", () => {
     });
 
     describe("before_agent_start", () => {
-      it("sets thinking off, clears tools, and returns the concise system prompt", async () => {
+      it("clears tools without resetting thinking and returns the concise system prompt", async () => {
         const result = await handler(harness, "before_agent_start")({}, {});
         assert.deepEqual(result, { systemPrompt: "You are a concise assistant." });
         assert.deepEqual(harness.calls, [
-          { method: "setThinkingLevel", args: ["off"] },
           { method: "setActiveTools", args: [[]] },
         ]);
       });
@@ -302,7 +310,7 @@ describe("minimal extension with --minimal", () => {
 
   it("does not activate built-in tools that were not active", async () => {
     await handler(harness, "before_agent_start")({}, {});
-    const [, { args: [activeTools] }] = harness.calls as { args: string[][] }[];
+    const [{ args: [activeTools] }] = harness.calls as { args: string[][] }[];
     for (const name of ["powershell", "grep", "find", "ls"]) {
       assert.equal(activeTools.includes(name), false, `${name} stays inactive`);
     }
@@ -312,7 +320,6 @@ describe("minimal extension with --minimal", () => {
     harness.setActiveToolNames(["read", "grep", "find", "mcp__foo", "custom_ext"]);
     await handler(harness, "before_agent_start")({}, {});
     assert.deepEqual(harness.calls, [
-      { method: "setThinkingLevel", args: ["off"] },
       { method: "setActiveTools", args: [["read", "grep", "find"]] },
     ]);
   });
@@ -327,7 +334,6 @@ describe("minimal extension with --minimal", () => {
     harness.setActiveToolNames(["read", "bash", "edit", "write", "grep", "mcp__foo", "custom_ext"]);
     await handler(harness, "before_agent_start")({}, {});
     assert.deepEqual(harness.calls, [
-      { method: "setThinkingLevel", args: ["off"] },
       { method: "setActiveTools", args: [["read", "bash", "edit", "write", "grep"]] },
     ]);
   });
@@ -339,7 +345,6 @@ describe("minimal extension with --minimal", () => {
     harness.setActiveToolNames([]);
     await handler(harness, "before_agent_start")({}, {});
     assert.deepEqual(harness.calls, [
-      { method: "setThinkingLevel", args: ["off"] },
       { method: "setActiveTools", args: [builtinToolNames] },
     ]);
   });
@@ -357,10 +362,9 @@ describe("minimal extension with --minimal", () => {
       await handler(harness, "before_agent_start")({ systemPromptOptions }, {});
 
       assert.deepEqual(harness.calls, [
-        { method: "setThinkingLevel", args: ["off"] },
         { method: "setActiveTools", args: [builtinToolNames] },
       ]);
-      const [, { args: [activeTools] }] = harness.calls as { args: string[][] }[];
+      const [{ args: [activeTools] }] = harness.calls as { args: string[][] }[];
       for (const name of ["powershell", "grep", "find", "ls"]) {
         assert.equal(activeTools.includes(name), false, `${name} stays inactive`);
       }
@@ -380,7 +384,6 @@ describe("minimal extension with --minimal", () => {
     const result = await handler(harness, "before_agent_start")({}, {});
     assert.equal(result, undefined);
     assert.deepEqual(harness.calls, [
-      { method: "setThinkingLevel", args: ["off"] },
       { method: "setActiveTools", args: [builtinToolNames] },
     ]);
   });
@@ -493,7 +496,6 @@ describe("minimal extension with both --bare and --minimal", () => {
     const agentResult = await handler(harness, "before_agent_start")({}, {});
     assert.deepEqual(agentResult, { systemPrompt: "You are a concise assistant." });
     assert.deepEqual(harness.calls, [
-      { method: "setThinkingLevel", args: ["off"] },
       { method: "setActiveTools", args: [[]] },
     ]);
 
@@ -616,15 +618,42 @@ describe("minimal extension with thinking and tool overrides", () => {
     ]);
   });
 
-  it("before_agent_start applies the configured thinkingLevel and allowedTools", async () => {
+  it("before_agent_start applies allowedTools without setting thinkingLevel", async () => {
     writeProjectConfig({ thinkingLevel: "medium", allowedTools: ["read", "grep"] });
 
     await handler(harness, "before_agent_start")({}, { cwd: projectDir });
 
     assert.deepEqual(harness.calls, [
-      { method: "setThinkingLevel", args: ["medium"] },
       { method: "setActiveTools", args: [["read", "grep"]] },
     ]);
+  });
+
+  it("before_agent_start does not reset a thinking level changed mid-session", async () => {
+    const { ctx } = createContext({ model: localModel });
+    (ctx as any).cwd = projectDir;
+    await handler(harness, "session_start")({}, ctx);
+    harness.calls.length = 0;
+
+    harness.setCurrentThinkingLevel("low");
+    await handler(harness, "before_agent_start")({}, { cwd: projectDir });
+
+    assert.equal(
+      harness.calls.some((call) => call.method === "setThinkingLevel"),
+      false,
+    );
+    assert.deepEqual(harness.calls, [{ method: "setActiveTools", args: [[]] }]);
+  });
+
+  it("before_provider_request sets reasoning_effort only while the thinking level matches the configured one", async () => {
+    const { ctx } = createContext({ model: localModel });
+    (ctx as any).cwd = projectDir;
+    await handler(harness, "session_start")({}, ctx);
+
+    assert.equal(runRequest({ reasoning_effort: "low" }).reasoning_effort, "none");
+
+    harness.setCurrentThinkingLevel("low");
+    assert.equal(runRequest({ reasoning_effort: "low" }).reasoning_effort, "low");
+    assert.equal("reasoning_effort" in runRequest({}), false);
   });
 
   it("before_provider_request uses the configured reasoningEffort", () => {

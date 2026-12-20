@@ -73,11 +73,6 @@ export default function (pi: ExtensionAPI) {
   const getTargetTools = (mode: Mode, cfg: MinimalConfig): string[] =>
     mode === "bare" ? cfg.allowedTools : getBuiltinToolNames();
 
-  const applySessionOverrides = (mode: Mode, cfg: MinimalConfig) => {
-    pi.setThinkingLevel(cfg.thinkingLevel);
-    pi.setActiveTools(getTargetTools(mode, cfg));
-  };
-
   pi.on("session_start", async (_, ctx) => {
     const mode = getMode();
     if (!mode) return;
@@ -89,7 +84,8 @@ export default function (pi: ExtensionAPI) {
     if (!model) throw new Error("Local model not found");
 
     await pi.setModel(model);
-    applySessionOverrides(mode, config);
+    pi.setThinkingLevel(config.thinkingLevel);
+    pi.setActiveTools(getTargetTools(mode, config));
   });
 
   pi.on("before_agent_start", async (event, ctx) => {
@@ -98,7 +94,9 @@ export default function (pi: ExtensionAPI) {
 
     const cfg = currentConfig(ctx);
 
-    applySessionOverrides(mode, cfg);
+    // The thinking level is applied once at session_start so changes the
+    // user makes mid-session are preserved.
+    pi.setActiveTools(getTargetTools(mode, cfg));
 
     // --minimal keeps Pi's default system prompt but strips everything
     // extensions, context files, and skills add to it.
@@ -141,8 +139,14 @@ export default function (pi: ExtensionAPI) {
 
     const payload = { ...(event.payload as Record<string, any>) };
 
-    // Set the configured reasoning effort.
-    payload.reasoning_effort = cfg.reasoningEffort;
+    // Apply the configured reasoning effort only while the thinking level is
+    // still the configured one; otherwise keep Pi's reasoning effort.
+    if (
+      typeof pi.getThinkingLevel !== "function" ||
+      pi.getThinkingLevel() === cfg.thinkingLevel
+    ) {
+      payload.reasoning_effort = cfg.reasoningEffort;
+    }
 
     const stripToolFields = () => {
       delete payload.tools;

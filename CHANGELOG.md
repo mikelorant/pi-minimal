@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.4.5]
+
+### Fixed
+
+- Thinking level changes made mid-session (for example with Shift+Tab or
+  `/thinking`) are no longer reset to the configured `thinkingLevel` on
+  every user message. The configured level is now applied only at
+  session start.
+- The configured `reasoningEffort` is applied to provider requests only
+  while the current thinking level equals the configured
+  `thinkingLevel`, so Pi's own `reasoning_effort` is sent after the user
+  changes the thinking level.
+
 ## [0.4.4]
 
 ### Fixed
