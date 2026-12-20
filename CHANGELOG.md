@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.2.0]
+
+### Added
+
+- `config.json` holds the `provider`, `modelId`, and `systemPrompt`
+  that were previously hardcoded in the extension.
+- Optional overrides in `~/.pi/agent/minimal.json` (or
+  `$PI_CODING_AGENT_DIR/minimal.json`) and `<project>/.pi/minimal.json`;
+  project overrides user, which overrides the package defaults.
+
 ## [0.1.0]
 
 ### Added

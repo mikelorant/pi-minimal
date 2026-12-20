@@ -1,9 +1,12 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { loadMinimalConfig, type MinimalConfig } from "./config.ts";
 
 export default function (pi: ExtensionAPI) {
-  const provider = "llama-swap";
-  const modelId = "local";
-  const systemPrompt = "You are a concise assistant.";
+  let config: MinimalConfig | undefined;
+
+  // Falls back to loading when a hook runs before session_start.
+  const currentConfig = (ctx?: { cwd?: string }) =>
+    (config ??= loadMinimalConfig(ctx?.cwd));
 
   pi.registerFlag("minimal", {
     description: "Minimal local inference mode",
@@ -14,6 +17,8 @@ export default function (pi: ExtensionAPI) {
   pi.on("session_start", async (_, ctx) => {
     if (!pi.getFlag("minimal")) return;
 
+    config = loadMinimalConfig(ctx.cwd);
+    const { provider, modelId } = config;
     const model = ctx.modelRegistry.find(provider, modelId);
 
     if (!model) throw new Error("Local model not found");
@@ -37,8 +42,10 @@ export default function (pi: ExtensionAPI) {
     }
   });
 
-  pi.on("before_agent_start", async () => {
+  pi.on("before_agent_start", async (_, ctx) => {
     if (!pi.getFlag("minimal")) return;
+
+    const { systemPrompt } = currentConfig(ctx);
 
     pi.setThinkingLevel("off");
     pi.setActiveTools([]);
@@ -46,8 +53,10 @@ export default function (pi: ExtensionAPI) {
     return { systemPrompt };
   });
 
-  pi.on("before_provider_request", (event) => {
+  pi.on("before_provider_request", (event, ctx) => {
     if (!pi.getFlag("minimal")) return;
+
+    const { systemPrompt } = currentConfig(ctx);
 
     const payload = { ...(event.payload as Record<string, any>) };
 

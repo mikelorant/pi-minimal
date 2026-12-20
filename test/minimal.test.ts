@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
-import { beforeEach, describe, it } from "node:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, afterEach, before, beforeEach, describe, it } from "node:test";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import minimal from "../extensions/minimal.ts";
 
@@ -76,6 +79,20 @@ function handler(harness: Harness, event: string): Handler {
   assert.ok(registered, `${event} handler registered`);
   return registered;
 }
+
+// Isolate tests from any real ~/.pi/agent/minimal.json.
+const emptyAgentDir = mkdtempSync(join(tmpdir(), "pi-minimal-agent-"));
+const originalAgentDir = process.env.PI_CODING_AGENT_DIR;
+
+before(() => {
+  process.env.PI_CODING_AGENT_DIR = emptyAgentDir;
+});
+
+after(() => {
+  if (originalAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
+  else process.env.PI_CODING_AGENT_DIR = originalAgentDir;
+  rmSync(emptyAgentDir, { recursive: true, force: true });
+});
 
 describe("minimal extension", () => {
   let harness: Harness;
@@ -234,5 +251,77 @@ describe("minimal extension", () => {
         assert.equal(result.input, "text");
       });
     });
+  });
+});
+
+describe("minimal extension with config overrides", () => {
+  let tempRoot: string;
+  let agentDir: string;
+  let projectDir: string;
+  let harness: Harness;
+
+  const writeUserConfig = (config: unknown) =>
+    writeFileSync(join(agentDir, "minimal.json"), JSON.stringify(config));
+  const writeProjectConfig = (config: unknown) => {
+    mkdirSync(join(projectDir, ".pi"), { recursive: true });
+    writeFileSync(join(projectDir, ".pi", "minimal.json"), JSON.stringify(config));
+  };
+
+  beforeEach(() => {
+    tempRoot = mkdtempSync(join(tmpdir(), "pi-minimal-override-"));
+    agentDir = join(tempRoot, "agent");
+    projectDir = join(tempRoot, "project");
+    mkdirSync(agentDir);
+    mkdirSync(projectDir);
+    process.env.PI_CODING_AGENT_DIR = agentDir;
+    harness = createHarness().harness;
+    harness.setMinimal(true);
+  });
+
+  afterEach(() => {
+    process.env.PI_CODING_AGENT_DIR = emptyAgentDir;
+    rmSync(tempRoot, { recursive: true, force: true });
+  });
+
+  it("session_start uses the overridden provider and modelId in lookup and header", async () => {
+    writeUserConfig({ provider: "user-provider", modelId: "user-model" });
+    writeProjectConfig({ modelId: "project-model" });
+    const overriddenModel = { provider: "user-provider", id: "project-model" };
+    const { ctx, found, headers } = createContext({ hasUI: true, model: overriddenModel });
+    (ctx as any).cwd = projectDir;
+
+    await handler(harness, "session_start")({}, ctx);
+
+    assert.deepEqual(found, [["user-provider", "project-model"]]);
+    assert.deepEqual(harness.calls[0], { method: "setModel", args: [overriddenModel] });
+    const theme = { fg: (_color: string, text: string) => text };
+    const component = (headers[0] as any)(undefined, theme);
+    assert.deepEqual(component.render(80), ["π minimal · user-provider/project-model · thinking off", ""]);
+  });
+
+  it("before_agent_start and before_provider_request use the overridden systemPrompt", async () => {
+    writeProjectConfig({ systemPrompt: "Project prompt." });
+    const { ctx } = createContext({ hasUI: false, model: localModel });
+    (ctx as any).cwd = projectDir;
+    await handler(harness, "session_start")({}, ctx);
+
+    const agentResult = await handler(harness, "before_agent_start")({}, ctx);
+    assert.deepEqual(agentResult, { systemPrompt: "Project prompt." });
+
+    const payload = { messages: [{ role: "user", content: "hi" }] };
+    const result = handler(harness, "before_provider_request")({ payload }, ctx) as Record<string, any>;
+    assert.deepEqual(result.messages[0], { role: "system", content: "Project prompt." });
+  });
+
+  it("hooks load the config from ctx.cwd when session_start has not run", async () => {
+    writeProjectConfig({ systemPrompt: "Lazy prompt." });
+    const agentResult = await handler(harness, "before_agent_start")({}, { cwd: projectDir });
+    assert.deepEqual(agentResult, { systemPrompt: "Lazy prompt." });
+  });
+
+  it("hooks fall back to the user and package config without a ctx.cwd", async () => {
+    writeUserConfig({ systemPrompt: "User prompt." });
+    const agentResult = await handler(harness, "before_agent_start")({}, {});
+    assert.deepEqual(agentResult, { systemPrompt: "User prompt." });
   });
 });
