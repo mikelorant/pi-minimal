@@ -14,6 +14,7 @@ interface Harness {
   calls: { method: string; args: unknown[] }[];
   setMinimal(value: boolean): void;
   setBare(value: boolean): void;
+  setActiveToolNames(names: string[]): void;
 }
 
 const localModel = { provider: "llama-swap", id: "local" };
@@ -23,14 +24,20 @@ const piTools = [
   { name: "bash", sourceInfo: { source: "builtin" } },
   { name: "edit", sourceInfo: { source: "builtin" } },
   { name: "write", sourceInfo: { source: "builtin" } },
+  { name: "powershell", sourceInfo: { source: "builtin" } },
+  { name: "grep", sourceInfo: { source: "builtin" } },
+  { name: "find", sourceInfo: { source: "builtin" } },
+  { name: "ls", sourceInfo: { source: "builtin" } },
   { name: "mcp__foo", sourceInfo: { source: "mcp" } },
   { name: "custom_ext", sourceInfo: { source: "extension" } },
 ];
+const defaultActiveToolNames = ["read", "bash", "edit", "write", "mcp__foo", "custom_ext"];
 const builtinToolNames = ["read", "bash", "edit", "write"];
 
 function createHarness(): { harness: Harness; pi: ExtensionAPI } {
   let minimalFlag = false;
   let bareFlag = false;
+  let activeToolNames = defaultActiveToolNames;
   const harness: Harness = {
     flagRegistrations: [],
     handlers: new Map(),
@@ -40,6 +47,9 @@ function createHarness(): { harness: Harness; pi: ExtensionAPI } {
     },
     setBare(value) {
       bareFlag = value;
+    },
+    setActiveToolNames(names) {
+      activeToolNames = names;
     },
   };
 
@@ -54,6 +64,9 @@ function createHarness(): { harness: Harness; pi: ExtensionAPI } {
     },
     getAllTools() {
       return piTools;
+    },
+    getActiveTools() {
+      return activeToolNames;
     },
     on(event: string, handler: Handler) {
       harness.handlers.set(event, handler);
@@ -263,6 +276,23 @@ describe("minimal extension with --minimal", () => {
       { method: "setModel", args: [localModel] },
       { method: "setThinkingLevel", args: ["off"] },
       { method: "setActiveTools", args: [builtinToolNames] },
+    ]);
+  });
+
+  it("does not activate built-in tools that were not active", async () => {
+    await handler(harness, "before_agent_start")({}, {});
+    const [, { args: [activeTools] }] = harness.calls as { args: string[][] }[];
+    for (const name of ["powershell", "grep", "find", "ls"]) {
+      assert.equal(activeTools.includes(name), false, `${name} stays inactive`);
+    }
+  });
+
+  it("keeps active built-in tools such as grep and drops extension tools", async () => {
+    harness.setActiveToolNames(["read", "grep", "find", "mcp__foo", "custom_ext"]);
+    await handler(harness, "before_agent_start")({}, {});
+    assert.deepEqual(harness.calls, [
+      { method: "setThinkingLevel", args: ["off"] },
+      { method: "setActiveTools", args: [["read", "grep", "find"]] },
     ]);
   });
 

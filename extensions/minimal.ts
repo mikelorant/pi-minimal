@@ -30,10 +30,19 @@ export default function (pi: ExtensionAPI) {
     return undefined;
   };
 
-  const getBuiltinToolNames = (): string[] =>
-    (pi.getAllTools?.() ?? [])
-      .filter((tool) => tool.sourceInfo?.source === "builtin")
-      .map((t) => t.name);
+  // Keeps Pi's currently active built-in tools so tools that are off by
+  // default (for example grep, find, ls) stay off.
+  const getBuiltinToolNames = (): string[] => {
+    const builtinNames = new Set(
+      (pi.getAllTools?.() ?? [])
+        .filter((tool) => tool.sourceInfo?.source === "builtin")
+        .map((tool) => tool.name),
+    );
+
+    if (typeof pi.getActiveTools !== "function") return Array.from(builtinNames);
+
+    return pi.getActiveTools().filter((name) => builtinNames.has(name));
+  };
 
   const getTargetTools = (mode: Mode, cfg: MinimalConfig): string[] =>
     mode === "bare" ? cfg.allowedTools : getBuiltinToolNames();

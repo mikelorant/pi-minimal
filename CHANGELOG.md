@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.4.1]
+
+### Fixed
+
+- `--minimal` now keeps only Pi's currently active built-in tools
+  instead of enabling every registered built-in tool, so tools that are
+  off by default (such as `grep`, `find`, `ls`, `powershell`) are no
+  longer turned on. Extension and MCP tools are still dropped.
+
 ## [0.4.0]
 
 ### Added

@@ -8,7 +8,7 @@ and `--minimal` flags for lightweight local inference.
 | Flag        | System prompt                | Tools                                    |
 | ----------- | ---------------------------- | ---------------------------------------- |
 | `--bare`    | Configured `systemPrompt`    | Configured `allowedTools` (none default) |
-| `--minimal` | Pi's default system prompt   | Pi's built-in tools only                 |
+| `--minimal` | Pi's default system prompt   | Pi's active built-in tools only          |
 
 Both modes switch to the configured model (`llama-swap/local` by
 default; errors if it is not registered), apply the configured
@@ -30,9 +30,11 @@ pi --bare
 ### `--minimal`
 
 Pi as usual, but trimmed: Pi's default system prompt is kept and only
-Pi's built-in tools (`read`, `bash`, `edit`, `write`, ...) are enabled.
-Tools from extensions and MCP servers are disabled and removed from
-provider requests. `allowedTools` and `systemPrompt` are not used.
+Pi's currently active built-in tools (`read`, `bash`, `edit`, `write`,
+...) stay enabled. Built-in tools that are off by default (such as
+`grep`, `find`, `ls`) are not turned on, but are kept if you enabled
+them with `--tools` or `defaultTools`. Tools from extensions and MCP
+servers are disabled and removed from provider requests. `allowedTools` and `systemPrompt` are not used.
 
 ```sh
 pi --minimal
