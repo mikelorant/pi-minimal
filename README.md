@@ -3,6 +3,22 @@
 A [Pi](https://github.com/earendil-works/pi) package that adds `--bare`
 and `--minimal` flags for lightweight local inference.
 
+## Install
+
+```sh
+pi install git:github.com/mikelorant/pi-minimal
+```
+
+Or load it for a single run:
+
+```sh
+pi -e git:github.com/mikelorant/pi-minimal
+```
+
+A local checkout also works: use its path in place of the git URL.
+
+Then run `pi --bare` or `pi --minimal`.
+
 ## Modes
 
 | Flag        | System prompt                | Tools                                    |
@@ -83,22 +99,6 @@ whole list rather than merging, so `{ "allowedTools": ["read"] }` overrides
 non-empty strings, `thinkingLevel` must be a valid level, and
 `allowedTools` must be an array of non-empty strings; invalid JSON or
 values make `--bare` and `--minimal` fail with an error naming the file.
-
-## Install
-
-```sh
-pi install git:github.com/mikelorant/pi-minimal
-```
-
-Or load it for a single run:
-
-```sh
-pi -e git:github.com/mikelorant/pi-minimal
-```
-
-A local checkout also works: use its path in place of the git URL.
-
-Then run `pi --bare` or `pi --minimal`.
 
 ## Tests
 
