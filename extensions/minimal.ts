@@ -1,7 +1,15 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { loadMinimalConfig, type MinimalConfig } from "./config.ts";
+import {
+  loadMinimalConfig,
+  type MinimalConfig,
+  type MinimalThinkingLevel,
+} from "./config.ts";
 
 type Mode = "bare" | "minimal";
+
+// OpenAI-compatible servers expect "none" where Pi uses "off".
+const toReasoningEffort = (thinking: MinimalThinkingLevel) =>
+  thinking === "off" ? "none" : thinking;
 
 const DEFAULT_BUILTIN_TOOLS = ["read", "bash", "edit", "write"] as const;
 
@@ -84,7 +92,7 @@ export default function (pi: ExtensionAPI) {
     if (!model) throw new Error("Local model not found");
 
     await pi.setModel(model);
-    pi.setThinkingLevel(config.thinkingLevel);
+    pi.setThinkingLevel(config.thinking);
     pi.setActiveTools(getTargetTools(mode, config));
   });
 
@@ -143,9 +151,9 @@ export default function (pi: ExtensionAPI) {
     // still the configured one; otherwise keep Pi's reasoning effort.
     if (
       typeof pi.getThinkingLevel !== "function" ||
-      pi.getThinkingLevel() === cfg.thinkingLevel
+      pi.getThinkingLevel() === cfg.thinking
     ) {
-      payload.reasoning_effort = cfg.reasoningEffort;
+      payload.reasoning_effort = toReasoningEffort(cfg.thinking);
     }
 
     const stripToolFields = () => {

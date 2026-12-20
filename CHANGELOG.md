@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.5.0]
+
+### Changed
+
+- `thinking` is now the single config key for thinking. It is passed to
+  Pi's `setThinkingLevel` at session start and sent as the provider
+  payload's `reasoning_effort`, where `off` becomes `none` and every
+  other level is sent unchanged.
+
+### Removed
+
+- The `thinkingLevel` and `reasoningEffort` config keys. Replace them
+  with `thinking` in `config.json`, `~/.pi/agent/minimal.json`, and
+  `<project>/.pi/minimal.json`. The old keys are now ignored.
+
 ## [0.4.5]
 
 ### Fixed

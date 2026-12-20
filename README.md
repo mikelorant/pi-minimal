@@ -35,9 +35,8 @@ Then run `pi --bare` or `pi --minimal`.
 | **Active tools** | Configured `allowedTools` (none by default) | Pi's currently active built-in tools only |
 | **Extension / MCP tools** | Removed from provider requests | Disabled and removed from provider requests |
 | **Model** | Configured `provider` / `modelId` (`llama-swap/local`); errors if not registered | Same |
-| **Thinking** | `thinkingLevel` applied (`off` by default) | Same |
-| **Reasoning effort** | `reasoning_effort` set from `reasoningEffort` (`none` by default) | Same |
-| **Config fields used** | `provider`, `modelId`, `systemPrompt`, `thinkingLevel`, `reasoningEffort`, `allowedTools` | `provider`, `modelId`, `thinkingLevel`, `reasoningEffort` |
+| **Thinking** | `thinking` applied to Pi and sent as `reasoning_effort` (`off` by default, sent as `none`) | Same |
+| **Config fields used** | `provider`, `modelId`, `systemPrompt`, `thinking`, `allowedTools` | `provider`, `modelId`, `thinking` |
 
 ### `--bare`
 
@@ -73,8 +72,7 @@ Defaults live in [`config.json`](config.json):
   "provider": "llama-swap",
   "modelId": "local",
   "systemPrompt": "You are a concise assistant.",
-  "thinkingLevel": "off",
-  "reasoningEffort": "none",
+  "thinking": "off",
   "allowedTools": []
 }
 ```
@@ -84,15 +82,14 @@ Defaults live in [`config.json`](config.json):
 | `provider` | `llama-swap` | Non-empty string | `--bare`, `--minimal` |
 | `modelId` | `local` | Non-empty string | `--bare`, `--minimal` |
 | `systemPrompt` | `You are a concise assistant.` | Non-empty string | `--bare` |
-| `thinkingLevel` | `off` | `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` | `--bare`, `--minimal` |
-| `reasoningEffort` | `none` | Non-empty string, sent as the raw `reasoning_effort` value (for example `none`, `minimal`, `low`, `medium`, `high`, `xhigh`) | `--bare`, `--minimal` |
+| `thinking` | `off` | `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` | `--bare`, `--minimal` |
 | `allowedTools` | `[]` | Array of non-empty strings; `[]` disables all tools | `--bare` |
 
 Notes:
 
-- `thinkingLevel` goes to Pi's `setThinkingLevel`. `off` disables
-  thinking.
-- `reasoningEffort` is the wire value, so OpenAI uses `none`, not `off`.
+- `thinking` goes to Pi's `setThinkingLevel` and is also sent as the
+  provider payload's `reasoning_effort`. `off` disables thinking and is
+  sent as `reasoning_effort: "none"`; every other value is sent as-is.
 - `allowedTools` goes to Pi's `setActiveTools` and filters the provider
   payload's `tools`. An empty list also removes every tool-related field.
 

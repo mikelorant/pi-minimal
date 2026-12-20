@@ -11,14 +11,13 @@ export interface MinimalConfig {
   provider: string;
   modelId: string;
   systemPrompt: string;
-  thinkingLevel: MinimalThinkingLevel;
-  reasoningEffort: string;
+  thinking: MinimalThinkingLevel;
   allowedTools: string[];
 }
 
-const stringKeys = ["provider", "modelId", "systemPrompt", "reasoningEffort"] as const;
+const stringKeys = ["provider", "modelId", "systemPrompt"] as const;
 
-const configKeys = [...stringKeys, "thinkingLevel", "allowedTools"] as const;
+const configKeys = [...stringKeys, "thinking", "allowedTools"] as const;
 
 const packageConfigPath = fileURLToPath(new URL("../config.json", import.meta.url));
 
@@ -55,14 +54,14 @@ function readConfigFile(path: string): Partial<MinimalConfig> {
     config[key] = value;
   }
 
-  const thinkingLevel = record.thinkingLevel;
-  if (thinkingLevel !== undefined) {
-    if (!isThinkingLevel(thinkingLevel)) {
+  const thinking = record.thinking;
+  if (thinking !== undefined) {
+    if (!isThinkingLevel(thinking)) {
       throw new Error(
-        `Invalid minimal config ${path}: "thinkingLevel" must be one of ${THINKING_LEVELS.join(", ")}`,
+        `Invalid minimal config ${path}: "thinking" must be one of ${THINKING_LEVELS.join(", ")}`,
       );
     }
-    config.thinkingLevel = thinkingLevel;
+    config.thinking = thinking;
   }
 
   const allowedTools = record.allowedTools;

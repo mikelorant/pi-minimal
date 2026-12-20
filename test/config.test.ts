@@ -9,8 +9,7 @@ const defaults = {
   provider: "llama-swap",
   modelId: "local",
   systemPrompt: "You are a concise assistant.",
-  thinkingLevel: "off",
-  reasoningEffort: "none",
+  thinking: "off",
   allowedTools: [] as string[],
 };
 
@@ -72,29 +71,26 @@ describe("loadMinimalConfig", () => {
       provider: "user-provider",
       modelId: "project-model",
       systemPrompt: "Project prompt.",
-      thinkingLevel: "off",
-      reasoningEffort: "none",
+      thinking: "off",
       allowedTools: [],
     });
   });
 
-  it("applies thinkingLevel, reasoningEffort, and allowedTools overrides", () => {
-    writeUser({ thinkingLevel: "high", reasoningEffort: "medium", allowedTools: ["read"] });
+  it("applies thinking and allowedTools overrides", () => {
+    writeUser({ thinking: "high", allowedTools: ["read"] });
     assert.deepEqual(loadMinimalConfig(), {
       ...defaults,
-      thinkingLevel: "high",
-      reasoningEffort: "medium",
+      thinking: "high",
       allowedTools: ["read"],
     });
   });
 
   it("prefers project over user for the new fields and replaces allowedTools", () => {
-    writeUser({ thinkingLevel: "low", reasoningEffort: "low", allowedTools: ["read", "grep"] });
-    writeProject({ thinkingLevel: "max", allowedTools: ["bash"] });
+    writeUser({ thinking: "low", allowedTools: ["read", "grep"] });
+    writeProject({ thinking: "max", allowedTools: ["bash"] });
     assert.deepEqual(loadMinimalConfig(projectDir), {
       ...defaults,
-      thinkingLevel: "max",
-      reasoningEffort: "low",
+      thinking: "max",
       allowedTools: ["bash"],
     });
   });
@@ -107,17 +103,22 @@ describe("loadMinimalConfig", () => {
 
   it("accepts every Pi thinking level", () => {
     for (const level of ["off", "minimal", "low", "medium", "high", "xhigh", "max"]) {
-      writeProject({ thinkingLevel: level });
-      assert.equal(loadMinimalConfig(projectDir).thinkingLevel, level);
+      writeProject({ thinking: level });
+      assert.equal(loadMinimalConfig(projectDir).thinking, level);
     }
   });
 
+  it("ignores the removed thinkingLevel and reasoningEffort keys", () => {
+    writeProject({ thinkingLevel: "high", reasoningEffort: "high" });
+    assert.deepEqual(loadMinimalConfig(projectDir), defaults);
+  });
+
   for (const value of ["none", "", 123, null, true]) {
-    it(`throws when thinkingLevel is ${JSON.stringify(value)}`, () => {
-      writeProject({ thinkingLevel: value });
+    it(`throws when thinking is ${JSON.stringify(value)}`, () => {
+      writeProject({ thinking: value });
       assert.throws(
         () => loadMinimalConfig(projectDir),
-        /Invalid minimal config .*minimal\.json: "thinkingLevel" must be one of off, minimal, low, medium, high, xhigh, max/,
+        /Invalid minimal config .*minimal\.json: "thinking" must be one of off, minimal, low, medium, high, xhigh, max/,
       );
     });
   }
@@ -148,7 +149,7 @@ describe("loadMinimalConfig", () => {
     ["number", 42],
     ["null", null],
   ] as const) {
-    for (const field of ["provider", "modelId", "systemPrompt", "reasoningEffort"]) {
+    for (const field of ["provider", "modelId", "systemPrompt"]) {
       it(`throws when ${field} is a ${label}`, () => {
         writeProject({ [field]: value });
         assert.throws(

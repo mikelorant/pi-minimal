@@ -604,8 +604,8 @@ describe("minimal extension with thinking and tool overrides", () => {
     rmSync(tempRoot, { recursive: true, force: true });
   });
 
-  it("session_start applies the configured thinkingLevel and allowedTools", async () => {
-    writeProjectConfig({ thinkingLevel: "high", allowedTools: ["read", "grep"] });
+  it("session_start applies the configured thinking and allowedTools", async () => {
+    writeProjectConfig({ thinking: "high", allowedTools: ["read", "grep"] });
     const { ctx } = createContext({ model: localModel });
     (ctx as any).cwd = projectDir;
 
@@ -618,8 +618,8 @@ describe("minimal extension with thinking and tool overrides", () => {
     ]);
   });
 
-  it("before_agent_start applies allowedTools without setting thinkingLevel", async () => {
-    writeProjectConfig({ thinkingLevel: "medium", allowedTools: ["read", "grep"] });
+  it("before_agent_start applies allowedTools without setting thinking", async () => {
+    writeProjectConfig({ thinking: "medium", allowedTools: ["read", "grep"] });
 
     await handler(harness, "before_agent_start")({}, { cwd: projectDir });
 
@@ -656,9 +656,39 @@ describe("minimal extension with thinking and tool overrides", () => {
     assert.equal("reasoning_effort" in runRequest({}), false);
   });
 
-  it("before_provider_request uses the configured reasoningEffort", () => {
-    writeProjectConfig({ reasoningEffort: "high" });
-    assert.equal(runRequest({ reasoning_effort: "none" }).reasoning_effort, "high");
+  for (const thinking of ["minimal", "low", "medium", "high", "xhigh", "max"]) {
+    it(`before_provider_request passes thinking ${thinking} through as reasoning_effort`, async () => {
+      writeProjectConfig({ thinking });
+      const { ctx } = createContext({ model: localModel });
+      (ctx as any).cwd = projectDir;
+      await handler(harness, "session_start")({}, ctx);
+
+      assert.deepEqual(harness.calls.filter((call) => call.method === "setThinkingLevel"), [
+        { method: "setThinkingLevel", args: [thinking] },
+      ]);
+      assert.equal(runRequest({ reasoning_effort: "none" }).reasoning_effort, thinking);
+    });
+  }
+
+  it("before_provider_request maps thinking off to reasoning_effort none", async () => {
+    writeProjectConfig({ thinking: "off" });
+    const { ctx } = createContext({ model: localModel });
+    (ctx as any).cwd = projectDir;
+    await handler(harness, "session_start")({}, ctx);
+
+    assert.equal(runRequest({ reasoning_effort: "high" }).reasoning_effort, "none");
+  });
+
+  it("before_provider_request keeps Pi's reasoning_effort after a mid-session change from a configured thinking", async () => {
+    writeProjectConfig({ thinking: "low" });
+    const { ctx } = createContext({ model: localModel });
+    (ctx as any).cwd = projectDir;
+    await handler(harness, "session_start")({}, ctx);
+    assert.equal(runRequest({}).reasoning_effort, "low");
+
+    harness.setCurrentThinkingLevel("high");
+    assert.equal(runRequest({ reasoning_effort: "high" }).reasoning_effort, "high");
+    assert.equal("reasoning_effort" in runRequest({}), false);
   });
 
   it("strips all tool fields when allowedTools is empty", () => {
