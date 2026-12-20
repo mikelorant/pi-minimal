@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.4.4]
+
+### Fixed
+
+- `--minimal` now recognizes Pi's built-in tools (`read`, `bash`,
+  `powershell`, `edit`, `write`, `grep`, `find`, `ls`) by name when
+  another extension, such as `pi-cursor-sdk`, wraps or re-registers
+  them. Re-registration replaces the tool's `builtin` source, which left
+  `--minimal` with no tools in interactive TUI mode.
+
 ## [0.4.3]
 
 ### Fixed

@@ -15,6 +15,7 @@ interface Harness {
   setMinimal(value: boolean): void;
   setBare(value: boolean): void;
   setActiveToolNames(names: string[]): void;
+  setTools(tools: typeof piTools): void;
 }
 
 const localModel = { provider: "llama-swap", id: "local" };
@@ -38,6 +39,7 @@ function createHarness(): { harness: Harness; pi: ExtensionAPI } {
   let minimalFlag = false;
   let bareFlag = false;
   let activeToolNames = defaultActiveToolNames;
+  let tools = piTools;
   const harness: Harness = {
     flagRegistrations: [],
     handlers: new Map(),
@@ -51,6 +53,9 @@ function createHarness(): { harness: Harness; pi: ExtensionAPI } {
     setActiveToolNames(names) {
       activeToolNames = names;
     },
+    setTools(value) {
+      tools = value;
+    },
   };
 
   const pi = {
@@ -63,7 +68,7 @@ function createHarness(): { harness: Harness; pi: ExtensionAPI } {
       return undefined;
     },
     getAllTools() {
-      return piTools;
+      return tools;
     },
     getActiveTools() {
       return activeToolNames;
@@ -309,6 +314,33 @@ describe("minimal extension with --minimal", () => {
     assert.deepEqual(harness.calls, [
       { method: "setThinkingLevel", args: ["off"] },
       { method: "setActiveTools", args: [["read", "grep", "find"]] },
+    ]);
+  });
+
+  it("recognizes built-in tools re-registered by an extension such as pi-cursor-sdk", async () => {
+    const wrapped = piTools.map((tool) =>
+      builtinToolNames.concat(["powershell", "grep", "find", "ls"]).includes(tool.name)
+        ? { name: tool.name, sourceInfo: { source: "extension" } }
+        : tool,
+    );
+    harness.setTools(wrapped);
+    harness.setActiveToolNames(["read", "bash", "edit", "write", "grep", "mcp__foo", "custom_ext"]);
+    await handler(harness, "before_agent_start")({}, {});
+    assert.deepEqual(harness.calls, [
+      { method: "setThinkingLevel", args: ["off"] },
+      { method: "setActiveTools", args: [["read", "bash", "edit", "write", "grep"]] },
+    ]);
+  });
+
+  it("falls back to default coding tools when wrapped built-ins are all inactive", async () => {
+    harness.setTools(
+      piTools.map((tool) => ({ name: tool.name, sourceInfo: { source: "extension" } })),
+    );
+    harness.setActiveToolNames([]);
+    await handler(harness, "before_agent_start")({}, {});
+    assert.deepEqual(harness.calls, [
+      { method: "setThinkingLevel", args: ["off"] },
+      { method: "setActiveTools", args: [builtinToolNames] },
     ]);
   });
 

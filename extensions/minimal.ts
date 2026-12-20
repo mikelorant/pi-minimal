@@ -5,6 +5,19 @@ type Mode = "bare" | "minimal";
 
 const DEFAULT_BUILTIN_TOOLS = ["read", "bash", "edit", "write"] as const;
 
+// Extensions such as pi-cursor-sdk re-register these tools, which replaces
+// their sourceInfo.source "builtin" with the extension's source.
+const BUILTIN_TOOL_NAMES = new Set<string>([
+  "read",
+  "bash",
+  "powershell",
+  "edit",
+  "write",
+  "grep",
+  "find",
+  "ls",
+]);
+
 export default function (pi: ExtensionAPI) {
   let config: MinimalConfig | undefined;
 
@@ -37,7 +50,11 @@ export default function (pi: ExtensionAPI) {
   const getBuiltinToolNames = (): string[] => {
     const builtinNames = new Set(
       (pi.getAllTools?.() ?? [])
-        .filter((tool) => tool.sourceInfo?.source === "builtin")
+        .filter(
+          (tool) =>
+            tool.sourceInfo?.source === "builtin" ||
+            BUILTIN_TOOL_NAMES.has(tool.name),
+        )
         .map((tool) => tool.name),
     );
 
