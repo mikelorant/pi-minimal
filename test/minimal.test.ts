@@ -146,7 +146,7 @@ describe("minimal extension", () => {
         assert.deepEqual(harness.calls, []);
       });
 
-      it("sets model, thinking off, and no tools", async () => {
+      it("sets model, thinking off, and no tools by default", async () => {
         const { ctx } = createContext({ model: localModel });
         await handler(harness, "session_start")({}, ctx);
 
@@ -289,5 +289,103 @@ describe("minimal extension with config overrides", () => {
     writeUserConfig({ systemPrompt: "User prompt." });
     const agentResult = await handler(harness, "before_agent_start")({}, {});
     assert.deepEqual(agentResult, { systemPrompt: "User prompt." });
+  });
+});
+
+describe("minimal extension with thinking and tool overrides", () => {
+  let tempRoot: string;
+  let agentDir: string;
+  let projectDir: string;
+  let harness: Harness;
+
+  const writeProjectConfig = (config: unknown) => {
+    mkdirSync(join(projectDir, ".pi"), { recursive: true });
+    writeFileSync(join(projectDir, ".pi", "minimal.json"), JSON.stringify(config));
+  };
+  const runRequest = (payload: Record<string, unknown>) =>
+    handler(harness, "before_provider_request")({ payload }, { cwd: projectDir }) as Record<string, any>;
+
+  beforeEach(() => {
+    tempRoot = mkdtempSync(join(tmpdir(), "pi-minimal-tools-"));
+    agentDir = join(tempRoot, "agent");
+    projectDir = join(tempRoot, "project");
+    mkdirSync(agentDir);
+    mkdirSync(projectDir);
+    process.env.PI_CODING_AGENT_DIR = agentDir;
+    harness = createHarness().harness;
+    harness.setMinimal(true);
+  });
+
+  afterEach(() => {
+    process.env.PI_CODING_AGENT_DIR = emptyAgentDir;
+    rmSync(tempRoot, { recursive: true, force: true });
+  });
+
+  it("session_start applies the configured thinkingLevel and allowedTools", async () => {
+    writeProjectConfig({ thinkingLevel: "high", allowedTools: ["read", "grep"] });
+    const { ctx } = createContext({ model: localModel });
+    (ctx as any).cwd = projectDir;
+
+    await handler(harness, "session_start")({}, ctx);
+
+    assert.deepEqual(harness.calls, [
+      { method: "setModel", args: [localModel] },
+      { method: "setThinkingLevel", args: ["high"] },
+      { method: "setActiveTools", args: [["read", "grep"]] },
+    ]);
+  });
+
+  it("before_agent_start applies the configured thinkingLevel and allowedTools", async () => {
+    writeProjectConfig({ thinkingLevel: "medium", allowedTools: ["read", "grep"] });
+
+    await handler(harness, "before_agent_start")({}, { cwd: projectDir });
+
+    assert.deepEqual(harness.calls, [
+      { method: "setThinkingLevel", args: ["medium"] },
+      { method: "setActiveTools", args: [["read", "grep"]] },
+    ]);
+  });
+
+  it("before_provider_request uses the configured reasoningEffort", () => {
+    writeProjectConfig({ reasoningEffort: "high" });
+    assert.equal(runRequest({ reasoning_effort: "none" }).reasoning_effort, "high");
+  });
+
+  it("strips all tool fields when allowedTools is empty", () => {
+    writeProjectConfig({ allowedTools: [] });
+    const result = runRequest({
+      tools: [{ type: "function", function: { name: "read" } }],
+      tool_choice: "auto",
+      parallel_tool_calls: true,
+      functions: [{}],
+      function_call: "auto",
+    });
+    for (const key of ["tools", "tool_choice", "parallel_tool_calls", "functions", "function_call"]) {
+      assert.equal(key in result, false, `${key} removed`);
+    }
+  });
+
+  it("keeps tool fields and filters tools to allowedTools when non-empty", () => {
+    writeProjectConfig({ allowedTools: ["read", "grep"] });
+    const tools = [
+      { type: "function", function: { name: "read" } },
+      { type: "function", function: { name: "bash" } },
+      { type: "function", function: { name: "grep" } },
+      { name: "read" },
+      { name: "write" },
+    ];
+    const payload = { tools, tool_choice: "auto", parallel_tool_calls: true };
+
+    const result = runRequest(payload);
+
+    assert.deepEqual(result.tools, [tools[0], tools[2], tools[3]]);
+    assert.equal(result.tool_choice, "auto");
+    assert.equal(result.parallel_tool_calls, true);
+    assert.equal(payload.tools.length, 5, "original tools are not mutated");
+  });
+
+  it("does not add tools when allowedTools is non-empty and the payload has none", () => {
+    writeProjectConfig({ allowedTools: ["read"] });
+    assert.equal("tools" in runRequest({ messages: [] }), false);
   });
 });

@@ -9,8 +9,10 @@ When Pi is started with `--minimal`, the extension:
 
 - Switches to the configured model, `llama-swap/local` by default (errors
   if it is not registered).
-- Turns thinking off (`reasoning_effort: "none"` on provider requests).
-- Disables all tools and strips tool definitions from provider requests.
+- Applies the configured thinking level (`off` by default) and sets
+  `reasoning_effort` on provider requests (`"none"` by default).
+- Enables only the configured tools (none by default) and strips all other
+  tool definitions from provider requests.
 - Replaces the system prompt with the configured one, `You are a concise
   assistant.` by default.
 Without the flag the extension does nothing.
@@ -23,9 +25,25 @@ Defaults live in [`config.json`](config.json):
 {
   "provider": "llama-swap",
   "modelId": "local",
-  "systemPrompt": "You are a concise assistant."
+  "systemPrompt": "You are a concise assistant.",
+  "thinkingLevel": "off",
+  "reasoningEffort": "none",
+  "allowedTools": []
 }
 ```
+
+- `thinkingLevel` is passed to Pi's `setThinkingLevel`. It must be one of
+  `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, or `max`. `"off"` is
+  Pi's `ThinkingLevel` for disabling thinking, including on OpenAI
+  endpoints.
+- `reasoningEffort` is written to the provider payload's
+  `reasoning_effort` field. This is the raw wire value, so OpenAI uses
+  `"none"` (not `"off"`) to disable reasoning; other values include
+  `"minimal"`, `"low"`, `"medium"`, `"high"`, and `"xhigh"`.
+- `allowedTools` is passed to Pi's `setActiveTools` and used to filter the
+  provider payload's `tools`. An empty array disables all tools and removes
+  every tool-related field from the payload. For example,
+  `"allowedTools": ["read", "grep"]` enables only `read` and `grep`.
 
 Override any subset of these fields in either of these optional files.
 Later entries win, field by field:
@@ -35,9 +53,13 @@ Later entries win, field by field:
 3. `<project>/.pi/minimal.json` (project)
 
 For example, `.pi/minimal.json` containing `{ "modelId": "other" }` keeps
-the default provider and system prompt. Each field must be a non-empty
-string; invalid JSON or values make `--minimal` fail with an error naming
-the file.
+the default provider and system prompt. `allowedTools` replaces the
+whole list rather than merging, so `{ "allowedTools": ["read"] }` overrides
+`[]` and `{ "allowedTools": [] }` overrides a previous list.
+`provider`, `modelId`, `systemPrompt`, and `reasoningEffort` must be
+non-empty strings, `thinkingLevel` must be a valid level, and
+`allowedTools` must be an array of non-empty strings; invalid JSON or
+values make `--minimal` fail with an error naming the file.
 
 ## Install
 

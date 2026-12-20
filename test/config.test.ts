@@ -9,6 +9,9 @@ const defaults = {
   provider: "llama-swap",
   modelId: "local",
   systemPrompt: "You are a concise assistant.",
+  thinkingLevel: "off",
+  reasoningEffort: "none",
+  allowedTools: [] as string[],
 };
 
 describe("loadMinimalConfig", () => {
@@ -69,8 +72,65 @@ describe("loadMinimalConfig", () => {
       provider: "user-provider",
       modelId: "project-model",
       systemPrompt: "Project prompt.",
+      thinkingLevel: "off",
+      reasoningEffort: "none",
+      allowedTools: [],
     });
   });
+
+  it("applies thinkingLevel, reasoningEffort, and allowedTools overrides", () => {
+    writeUser({ thinkingLevel: "high", reasoningEffort: "medium", allowedTools: ["read"] });
+    assert.deepEqual(loadMinimalConfig(), {
+      ...defaults,
+      thinkingLevel: "high",
+      reasoningEffort: "medium",
+      allowedTools: ["read"],
+    });
+  });
+
+  it("prefers project over user for the new fields and replaces allowedTools", () => {
+    writeUser({ thinkingLevel: "low", reasoningEffort: "low", allowedTools: ["read", "grep"] });
+    writeProject({ thinkingLevel: "max", allowedTools: ["bash"] });
+    assert.deepEqual(loadMinimalConfig(projectDir), {
+      ...defaults,
+      thinkingLevel: "max",
+      reasoningEffort: "low",
+      allowedTools: ["bash"],
+    });
+  });
+
+  it("lets an empty allowedTools override a non-empty list", () => {
+    writeUser({ allowedTools: ["read"] });
+    writeProject({ allowedTools: [] });
+    assert.deepEqual(loadMinimalConfig(projectDir).allowedTools, []);
+  });
+
+  it("accepts every Pi thinking level", () => {
+    for (const level of ["off", "minimal", "low", "medium", "high", "xhigh", "max"]) {
+      writeProject({ thinkingLevel: level });
+      assert.equal(loadMinimalConfig(projectDir).thinkingLevel, level);
+    }
+  });
+
+  for (const value of ["none", "", 123, null, true]) {
+    it(`throws when thinkingLevel is ${JSON.stringify(value)}`, () => {
+      writeProject({ thinkingLevel: value });
+      assert.throws(
+        () => loadMinimalConfig(projectDir),
+        /Invalid minimal config .*minimal\.json: "thinkingLevel" must be one of off, minimal, low, medium, high, xhigh, max/,
+      );
+    });
+  }
+
+  for (const value of ["read", [""], ["  "], [123], ["read", null], null, {}]) {
+    it(`throws when allowedTools is ${JSON.stringify(value)}`, () => {
+      writeProject({ allowedTools: value });
+      assert.throws(
+        () => loadMinimalConfig(projectDir),
+        /Invalid minimal config .*minimal\.json: "allowedTools" must be an array of non-empty strings/,
+      );
+    });
+  }
 
   it("throws a clear error naming the file for malformed JSON", () => {
     writeUser("{ not json");
@@ -88,7 +148,7 @@ describe("loadMinimalConfig", () => {
     ["number", 42],
     ["null", null],
   ] as const) {
-    for (const field of ["provider", "modelId", "systemPrompt"]) {
+    for (const field of ["provider", "modelId", "systemPrompt", "reasoningEffort"]) {
       it(`throws when ${field} is a ${label}`, () => {
         writeProject({ [field]: value });
         assert.throws(

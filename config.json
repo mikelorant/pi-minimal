@@ -1,5 +1,8 @@
 {
   "provider": "llama-swap",
   "modelId": "local",
-  "systemPrompt": "You are a concise assistant."
+  "systemPrompt": "You are a concise assistant.",
+  "thinkingLevel": "off",
+  "reasoningEffort": "none",
+  "allowedTools": []
 }

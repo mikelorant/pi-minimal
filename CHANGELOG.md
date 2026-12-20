@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.3.0]
+
+### Added
+
+- `thinkingLevel`, `reasoningEffort`, and `allowedTools` config fields
+  (in `config.json` and the user/project `minimal.json` overrides).
+  `thinkingLevel` is passed to `pi.setThinkingLevel`, `reasoningEffort`
+  to the provider payload's `reasoning_effort`, and `allowedTools` to
+  `pi.setActiveTools` and the provider payload's `tools` filter.
+
+### Changed
+
+- Defaults are unchanged in behavior: thinking `off`, reasoning effort
+  `none`, and no tools. A non-empty `allowedTools` keeps only the listed
+  tool definitions in provider requests.
+
 ## [0.2.1]
 
 ### Removed
