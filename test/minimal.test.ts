@@ -13,18 +13,33 @@ interface Harness {
   handlers: Map<string, Handler>;
   calls: { method: string; args: unknown[] }[];
   setMinimal(value: boolean): void;
+  setBare(value: boolean): void;
 }
 
 const localModel = { provider: "llama-swap", id: "local" };
 
+const piTools = [
+  { name: "read", sourceInfo: { source: "builtin" } },
+  { name: "bash", sourceInfo: { source: "builtin" } },
+  { name: "edit", sourceInfo: { source: "builtin" } },
+  { name: "write", sourceInfo: { source: "builtin" } },
+  { name: "mcp__foo", sourceInfo: { source: "mcp" } },
+  { name: "custom_ext", sourceInfo: { source: "extension" } },
+];
+const builtinToolNames = ["read", "bash", "edit", "write"];
+
 function createHarness(): { harness: Harness; pi: ExtensionAPI } {
   let minimalFlag = false;
+  let bareFlag = false;
   const harness: Harness = {
     flagRegistrations: [],
     handlers: new Map(),
     calls: [],
     setMinimal(value) {
       minimalFlag = value;
+    },
+    setBare(value) {
+      bareFlag = value;
     },
   };
 
@@ -33,7 +48,12 @@ function createHarness(): { harness: Harness; pi: ExtensionAPI } {
       harness.flagRegistrations.push({ name, options });
     },
     getFlag(name: string) {
-      return name === "minimal" ? minimalFlag : undefined;
+      if (name === "minimal") return minimalFlag;
+      if (name === "bare") return bareFlag;
+      return undefined;
+    },
+    getAllTools() {
+      return piTools;
     },
     on(event: string, handler: Handler) {
       harness.handlers.set(event, handler);
@@ -94,15 +114,18 @@ describe("minimal extension", () => {
     harness = createHarness().harness;
   });
 
-  it("registers the minimal boolean flag defaulting to false", () => {
-    assert.equal(harness.flagRegistrations.length, 1);
-    const [registration] = harness.flagRegistrations;
-    assert.equal(registration.name, "minimal");
-    assert.equal(registration.options.type, "boolean");
-    assert.equal(registration.options.default, false);
+  it("registers the bare and minimal boolean flags defaulting to false", () => {
+    assert.deepEqual(
+      harness.flagRegistrations.map((registration) => registration.name),
+      ["bare", "minimal"],
+    );
+    for (const registration of harness.flagRegistrations) {
+      assert.equal(registration.options.type, "boolean");
+      assert.equal(registration.options.default, false);
+    }
   });
 
-  describe("when --minimal is false", () => {
+  describe("when --bare and --minimal are false", () => {
     it("session_start is a no-op", async () => {
       const { ctx, found } = createContext({ model: localModel });
       const result = await handler(harness, "session_start")({}, ctx);
@@ -125,9 +148,9 @@ describe("minimal extension", () => {
     });
   });
 
-  describe("when --minimal is true", () => {
+  describe("when --bare is true", () => {
     beforeEach(() => {
-      harness.setMinimal(true);
+      harness.setBare(true);
     });
 
     describe("session_start", () => {
@@ -223,6 +246,94 @@ describe("minimal extension", () => {
   });
 });
 
+describe("minimal extension with --minimal", () => {
+  let harness: Harness;
+
+  beforeEach(() => {
+    harness = createHarness().harness;
+    harness.setMinimal(true);
+  });
+
+  it("session_start sets the model, thinking level, and only built-in tools", async () => {
+    const { ctx, found } = createContext({ model: localModel });
+    await handler(harness, "session_start")({}, ctx);
+
+    assert.deepEqual(found, [["llama-swap", "local"]]);
+    assert.deepEqual(harness.calls, [
+      { method: "setModel", args: [localModel] },
+      { method: "setThinkingLevel", args: ["off"] },
+      { method: "setActiveTools", args: [builtinToolNames] },
+    ]);
+  });
+
+  it("before_agent_start keeps Pi's system prompt and activates built-in tools", async () => {
+    const result = await handler(harness, "before_agent_start")({}, {});
+    assert.equal(result, undefined);
+    assert.deepEqual(harness.calls, [
+      { method: "setThinkingLevel", args: ["off"] },
+      { method: "setActiveTools", args: [builtinToolNames] },
+    ]);
+  });
+
+  it("before_provider_request preserves messages, filters tools, and sets reasoning_effort", () => {
+    const tools = [
+      { type: "function", function: { name: "read" } },
+      { type: "function", function: { name: "mcp__foo" } },
+      { type: "function", function: { name: "bash" } },
+      { name: "custom_ext" },
+      { name: "write" },
+    ];
+    const messages = [
+      { role: "system", content: "pi system prompt" },
+      { role: "developer", content: "pi developer prompt" },
+      { role: "user", content: "hi" },
+    ];
+    const payload = { reasoning_effort: "high", tools, tool_choice: "auto", messages };
+
+    const result = handler(harness, "before_provider_request")({ payload }, {}) as Record<string, any>;
+
+    assert.equal(result.reasoning_effort, "none");
+    assert.deepEqual(result.tools, [tools[0], tools[2], tools[4]]);
+    assert.equal(result.tool_choice, "auto");
+    assert.deepEqual(result.messages, messages);
+    assert.equal(payload.tools.length, 5, "original tools are not mutated");
+  });
+
+  it("before_provider_request strips tool fields when no built-in tools match", () => {
+    const payload = {
+      tools: [{ type: "function", function: { name: "mcp__foo" } }],
+      tool_choice: "auto",
+      parallel_tool_calls: true,
+      functions: [{}],
+      function_call: "auto",
+    };
+    const result = handler(harness, "before_provider_request")({ payload }, {}) as Record<string, any>;
+    for (const key of ["tools", "tool_choice", "parallel_tool_calls", "functions", "function_call"]) {
+      assert.equal(key in result, false, `${key} removed`);
+    }
+  });
+});
+
+describe("minimal extension with both --bare and --minimal", () => {
+  it("--bare takes precedence", async () => {
+    const { harness } = createHarness();
+    harness.setBare(true);
+    harness.setMinimal(true);
+
+    const agentResult = await handler(harness, "before_agent_start")({}, {});
+    assert.deepEqual(agentResult, { systemPrompt: "You are a concise assistant." });
+    assert.deepEqual(harness.calls, [
+      { method: "setThinkingLevel", args: ["off"] },
+      { method: "setActiveTools", args: [[]] },
+    ]);
+
+    const payload = { tools: [{ name: "read" }], messages: [{ role: "system", content: "pi" }] };
+    const result = handler(harness, "before_provider_request")({ payload }, {}) as Record<string, any>;
+    assert.equal("tools" in result, false);
+    assert.deepEqual(result.messages, [{ role: "system", content: "You are a concise assistant." }]);
+  });
+});
+
 describe("minimal extension with config overrides", () => {
   let tempRoot: string;
   let agentDir: string;
@@ -244,7 +355,7 @@ describe("minimal extension with config overrides", () => {
     mkdirSync(projectDir);
     process.env.PI_CODING_AGENT_DIR = agentDir;
     harness = createHarness().harness;
-    harness.setMinimal(true);
+    harness.setBare(true);
   });
 
   afterEach(() => {
@@ -313,7 +424,7 @@ describe("minimal extension with thinking and tool overrides", () => {
     mkdirSync(projectDir);
     process.env.PI_CODING_AGENT_DIR = agentDir;
     harness = createHarness().harness;
-    harness.setMinimal(true);
+    harness.setBare(true);
   });
 
   afterEach(() => {
@@ -382,6 +493,16 @@ describe("minimal extension with thinking and tool overrides", () => {
     assert.equal(result.tool_choice, "auto");
     assert.equal(result.parallel_tool_calls, true);
     assert.equal(payload.tools.length, 5, "original tools are not mutated");
+  });
+
+  it("strips tool fields when no payload tool matches allowedTools", () => {
+    writeProjectConfig({ allowedTools: ["read"] });
+    const result = runRequest({
+      tools: [{ type: "function", function: { name: "bash" } }],
+      tool_choice: "auto",
+    });
+    assert.equal("tools" in result, false);
+    assert.equal("tool_choice" in result, false);
   });
 
   it("does not add tools when allowedTools is non-empty and the payload has none", () => {

@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.4.0]
+
+### Added
+
+- `--bare` flag: the previous `--minimal` behavior. Uses the configured
+  `systemPrompt` and `allowedTools`, plus the configured model,
+  `thinkingLevel`, and `reasoningEffort`.
+
+### Changed
+
+- `--minimal` now keeps Pi's default system prompt and enables only
+  Pi's built-in tools (`sourceInfo.source === "builtin"`), plus the
+  configured model, `thinkingLevel`, and `reasoningEffort`. Use
+  `--bare` for the previous behavior.
+- When both flags are passed, `--bare` takes precedence.
+- Provider requests drop all tool fields when no tool remains after
+  filtering.
+
 ## [0.3.0]
 
 ### Added

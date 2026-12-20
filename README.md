@@ -1,21 +1,42 @@
 # pi-minimal
 
-A [Pi](https://github.com/earendil-works/pi) package that adds a `--minimal`
-flag for lightweight local inference.
+A [Pi](https://github.com/earendil-works/pi) package that adds `--bare`
+and `--minimal` flags for lightweight local inference.
 
-## What `--minimal` does
+## Modes
 
-When Pi is started with `--minimal`, the extension:
+| Flag        | System prompt                | Tools                                    |
+| ----------- | ---------------------------- | ---------------------------------------- |
+| `--bare`    | Configured `systemPrompt`    | Configured `allowedTools` (none default) |
+| `--minimal` | Pi's default system prompt   | Pi's built-in tools only                 |
 
-- Switches to the configured model, `llama-swap/local` by default (errors
-  if it is not registered).
-- Applies the configured thinking level (`off` by default) and sets
-  `reasoning_effort` on provider requests (`"none"` by default).
-- Enables only the configured tools (none by default) and strips all other
-  tool definitions from provider requests.
-- Replaces the system prompt with the configured one, `You are a concise
-  assistant.` by default.
-Without the flag the extension does nothing.
+Both modes switch to the configured model (`llama-swap/local` by
+default; errors if it is not registered), apply the configured
+`thinkingLevel`, and set `reasoning_effort` on provider requests from
+`reasoningEffort`. If both flags are passed, `--bare` wins. Without
+either flag the extension does nothing.
+
+### `--bare`
+
+Nothing but the model: no tools unless listed in `allowedTools`, and the
+system prompt is replaced with the configured one, `You are a concise
+assistant.` by default. All other tool definitions are stripped from
+provider requests.
+
+```sh
+pi --bare
+```
+
+### `--minimal`
+
+Pi as usual, but trimmed: Pi's default system prompt is kept and only
+Pi's built-in tools (`read`, `bash`, `edit`, `write`, ...) are enabled.
+Tools from extensions and MCP servers are disabled and removed from
+provider requests. `allowedTools` and `systemPrompt` are not used.
+
+```sh
+pi --minimal
+```
 
 ## Configuration
 
@@ -40,8 +61,8 @@ Defaults live in [`config.json`](config.json):
   `reasoning_effort` field. This is the raw wire value, so OpenAI uses
   `"none"` (not `"off"`) to disable reasoning; other values include
   `"minimal"`, `"low"`, `"medium"`, `"high"`, and `"xhigh"`.
-- `allowedTools` is passed to Pi's `setActiveTools` and used to filter the
-  provider payload's `tools`. An empty array disables all tools and removes
+- `allowedTools` (`--bare` only) is passed to Pi's `setActiveTools` and
+  used to filter the provider payload's `tools`. An empty array disables all tools and removes
   every tool-related field from the payload. For example,
   `"allowedTools": ["read", "grep"]` enables only `read` and `grep`.
 
@@ -59,7 +80,7 @@ whole list rather than merging, so `{ "allowedTools": ["read"] }` overrides
 `provider`, `modelId`, `systemPrompt`, and `reasoningEffort` must be
 non-empty strings, `thinkingLevel` must be a valid level, and
 `allowedTools` must be an array of non-empty strings; invalid JSON or
-values make `--minimal` fail with an error naming the file.
+values make `--bare` and `--minimal` fail with an error naming the file.
 
 ## Install
 
@@ -75,7 +96,7 @@ pi -e git:github.com/mikelorant/pi-minimal
 
 A local checkout also works: use its path in place of the git URL.
 
-Then run `pi --minimal`.
+Then run `pi --bare` or `pi --minimal`.
 
 ## Tests
 

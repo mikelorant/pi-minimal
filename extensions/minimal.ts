@@ -1,6 +1,8 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { loadMinimalConfig, type MinimalConfig } from "./config.ts";
 
+type Mode = "bare" | "minimal";
+
 export default function (pi: ExtensionAPI) {
   let config: MinimalConfig | undefined;
 
@@ -8,67 +10,104 @@ export default function (pi: ExtensionAPI) {
   const currentConfig = (ctx?: { cwd?: string }) =>
     (config ??= loadMinimalConfig(ctx?.cwd));
 
-  pi.registerFlag("minimal", {
-    description: "Minimal local inference mode",
+  pi.registerFlag("bare", {
+    description: "Bare local inference mode (no tools, minimal prompt)",
     type: "boolean",
     default: false,
   });
 
+  pi.registerFlag("minimal", {
+    description:
+      "Minimal local inference mode (Pi system prompt and built-in tools only)",
+    type: "boolean",
+    default: false,
+  });
+
+  // --bare takes precedence when both flags are passed.
+  const getMode = (): Mode | undefined => {
+    if (pi.getFlag("bare")) return "bare";
+    if (pi.getFlag("minimal")) return "minimal";
+    return undefined;
+  };
+
+  const getBuiltinToolNames = (): string[] =>
+    (pi.getAllTools?.() ?? [])
+      .filter((tool) => tool.sourceInfo?.source === "builtin")
+      .map((t) => t.name);
+
+  const getTargetTools = (mode: Mode, cfg: MinimalConfig): string[] =>
+    mode === "bare" ? cfg.allowedTools : getBuiltinToolNames();
+
+  const applySessionOverrides = (mode: Mode, cfg: MinimalConfig) => {
+    pi.setThinkingLevel(cfg.thinkingLevel);
+    pi.setActiveTools(getTargetTools(mode, cfg));
+  };
+
   pi.on("session_start", async (_, ctx) => {
-    if (!pi.getFlag("minimal")) return;
+    const mode = getMode();
+    if (!mode) return;
 
     config = loadMinimalConfig(ctx.cwd);
-    const { provider, modelId, thinkingLevel, allowedTools } = config;
+    const { provider, modelId } = config;
     const model = ctx.modelRegistry.find(provider, modelId);
 
     if (!model) throw new Error("Local model not found");
 
     await pi.setModel(model);
-    pi.setThinkingLevel(thinkingLevel);
-    pi.setActiveTools(allowedTools);
+    applySessionOverrides(mode, config);
   });
 
   pi.on("before_agent_start", async (_, ctx) => {
-    if (!pi.getFlag("minimal")) return;
+    const mode = getMode();
+    if (!mode) return;
 
-    const { systemPrompt, thinkingLevel, allowedTools } = currentConfig(ctx);
+    const cfg = currentConfig(ctx);
 
-    pi.setThinkingLevel(thinkingLevel);
-    pi.setActiveTools(allowedTools);
+    applySessionOverrides(mode, cfg);
 
-    return { systemPrompt };
+    // --minimal keeps Pi's default system prompt.
+    if (mode === "minimal") return undefined;
+
+    return { systemPrompt: cfg.systemPrompt };
   });
 
   pi.on("before_provider_request", (event, ctx) => {
-    if (!pi.getFlag("minimal")) return;
+    const mode = getMode();
+    if (!mode) return;
 
-    const { systemPrompt, reasoningEffort, allowedTools } = currentConfig(ctx);
+    const cfg = currentConfig(ctx);
+    const targetTools = getTargetTools(mode, cfg);
 
     const payload = { ...(event.payload as Record<string, any>) };
 
     // Set the configured reasoning effort.
-    payload.reasoning_effort = reasoningEffort;
+    payload.reasoning_effort = cfg.reasoningEffort;
 
-    if (allowedTools.length === 0) {
-      // Remove all tool definitions.
+    const stripToolFields = () => {
       delete payload.tools;
       delete payload.tool_choice;
       delete payload.parallel_tool_calls;
       delete payload.functions;
       delete payload.function_call;
+    };
+
+    if (targetTools.length === 0) {
+      // Remove all tool definitions.
+      stripToolFields();
     } else if (Array.isArray(payload.tools)) {
-      // Keep only the allowed tool definitions.
+      // Keep only the target tool definitions.
       payload.tools = payload.tools.filter((tool) =>
-        allowedTools.includes(tool?.function?.name ?? tool?.name),
+        targetTools.includes(tool?.function?.name ?? tool?.name),
       );
+      if (payload.tools.length === 0) stripToolFields();
     }
 
-    // Replace system and developer instructions.
-    if (Array.isArray(payload.messages)) {
+    // Replace system and developer instructions (--bare only).
+    if (mode === "bare" && Array.isArray(payload.messages)) {
       payload.messages = [
         {
           role: "system",
-          content: systemPrompt,
+          content: cfg.systemPrompt,
         },
         ...payload.messages.filter(
           (message) =>
