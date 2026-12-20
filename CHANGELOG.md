@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.4.3]
+
+### Fixed
+
+- `--minimal` now falls back to Pi's default coding tools (`read`,
+  `bash`, `edit`, `write`) when no built-in tools are active, for
+  example when another extension cleared the active tools on startup
+  before `--minimal` switched models. Previously the session ended up
+  with no tools.
+
 ## [0.4.2]
 
 ### Fixed

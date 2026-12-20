@@ -312,6 +312,38 @@ describe("minimal extension with --minimal", () => {
     ]);
   });
 
+  for (const [label, activeNames] of [
+    ["is empty", []],
+    ["has only non-built-in tools", ["mcp__foo", "custom_ext"]],
+  ] as [string, string[]][]) {
+    it(`falls back to Pi's default coding tools when the active tool list ${label}`, async () => {
+      harness.setActiveToolNames(activeNames);
+      const systemPromptOptions = {
+        selectedTools: [...activeNames],
+        toolSnippets: { read: "Read files", grep: "Search files" },
+      };
+      await handler(harness, "before_agent_start")({ systemPromptOptions }, {});
+
+      assert.deepEqual(harness.calls, [
+        { method: "setThinkingLevel", args: ["off"] },
+        { method: "setActiveTools", args: [builtinToolNames] },
+      ]);
+      const [, { args: [activeTools] }] = harness.calls as { args: string[][] }[];
+      for (const name of ["powershell", "grep", "find", "ls"]) {
+        assert.equal(activeTools.includes(name), false, `${name} stays inactive`);
+      }
+      assert.deepEqual(systemPromptOptions.selectedTools, builtinToolNames);
+      assert.deepEqual(systemPromptOptions.toolSnippets, { read: "Read files" });
+
+      const tools = [{ name: "read" }, { name: "grep" }, { name: "mcp__foo" }, { name: "write" }];
+      const result = handler(harness, "before_provider_request")(
+        { payload: { tools, messages: [] } },
+        {},
+      ) as Record<string, any>;
+      assert.deepEqual(result.tools, [tools[0], tools[3]]);
+    });
+  }
+
   it("before_agent_start keeps Pi's system prompt and activates built-in tools", async () => {
     const result = await handler(harness, "before_agent_start")({}, {});
     assert.equal(result, undefined);

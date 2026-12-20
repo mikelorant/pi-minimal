@@ -3,6 +3,8 @@ import { loadMinimalConfig, type MinimalConfig } from "./config.ts";
 
 type Mode = "bare" | "minimal";
 
+const DEFAULT_BUILTIN_TOOLS = ["read", "bash", "edit", "write"] as const;
+
 export default function (pi: ExtensionAPI) {
   let config: MinimalConfig | undefined;
 
@@ -41,7 +43,14 @@ export default function (pi: ExtensionAPI) {
 
     if (typeof pi.getActiveTools !== "function") return Array.from(builtinNames);
 
-    return pi.getActiveTools().filter((name) => builtinNames.has(name));
+    const activeBuiltins = pi
+      .getActiveTools()
+      .filter((name) => builtinNames.has(name));
+    if (activeBuiltins.length > 0) return activeBuiltins;
+
+    // Another extension may have cleared the active tools before --minimal
+    // ran, so fall back to Pi's default coding tools.
+    return DEFAULT_BUILTIN_TOOLS.filter((name) => builtinNames.has(name));
   };
 
   const getTargetTools = (mode: Mode, cfg: MinimalConfig): string[] =>

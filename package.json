@@ -1,6 +1,6 @@
 {
   "name": "pi-minimal",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "description": "Minimal local inference mode extension for Pi (--bare and --minimal flags)",
   "type": "module",
   "license": "MIT",
