@@ -4,6 +4,14 @@
   "description": "Minimal local inference mode extension for Pi (--minimal flag)",
   "type": "module",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mikelorant/pi-minimal.git"
+  },
+  "homepage": "https://github.com/mikelorant/pi-minimal#readme",
+  "bugs": {
+    "url": "https://github.com/mikelorant/pi-minimal/issues"
+  },
   "keywords": ["pi-package"],
   "pi": {
     "extensions": ["./extensions/minimal.ts"]

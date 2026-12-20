@@ -64,14 +64,16 @@ values make `--minimal` fail with an error naming the file.
 ## Install
 
 ```sh
-pi install <path-or-git-url>
+pi install git:github.com/mikelorant/pi-minimal
 ```
 
 Or load it for a single run:
 
 ```sh
-pi -e <path-or-git-url>
+pi -e git:github.com/mikelorant/pi-minimal
 ```
+
+A local checkout also works: use its path in place of the git URL.
 
 Then run `pi --minimal`.
 
