@@ -205,6 +205,22 @@ describe("minimal extension", () => {
       });
     });
 
+    describe("before_agent_start systemPromptOptions", () => {
+      it("returns the configured system prompt and leaves systemPromptOptions untouched", async () => {
+        const systemPromptOptions = {
+          selectedTools: ["read"],
+          contextFiles: [{ path: "AGENTS.md", content: "x" }],
+        };
+        const result = await handler(harness, "before_agent_start")({ systemPromptOptions }, {});
+
+        assert.deepEqual(result, { systemPrompt: "You are a concise assistant." });
+        assert.deepEqual(systemPromptOptions, {
+          selectedTools: ["read"],
+          contextFiles: [{ path: "AGENTS.md", content: "x" }],
+        });
+      });
+    });
+
     describe("before_provider_request", () => {
       const run = (payload: Record<string, unknown>) =>
         handler(harness, "before_provider_request")({ payload }, {}) as Record<string, any>;
@@ -303,6 +319,66 @@ describe("minimal extension with --minimal", () => {
       { method: "setThinkingLevel", args: ["off"] },
       { method: "setActiveTools", args: [builtinToolNames] },
     ]);
+  });
+
+  describe("before_agent_start systemPromptOptions", () => {
+    const createOptions = () => ({
+      selectedTools: ["read", "bash", "edit", "write", "ctx_execute", "mcp__foo"],
+      hiddenTools: ["ctx_search"],
+      contextFiles: [{ path: "AGENTS.md", content: "use ctx_execute" }],
+      skills: [{ name: "skill", description: "a skill" }],
+      sections: { context_mode: "<context_mode>use ctx_execute</context_mode>" },
+      promptGuidelines: ["Prefer ctx_execute for large output"],
+      appendSystemPrompt: "Extra instructions",
+      toolSnippets: {
+        read: "Read files",
+        bash: "Run commands",
+        ctx_execute: "Execute code",
+        mcp__foo: "Foo",
+      },
+      toolGuidelines: {
+        read: ["Use read"],
+        edit: ["Use edit"],
+        ctx_execute: ["Use ctx_execute"],
+        mcp__foo: ["Use foo"],
+      },
+    });
+
+    it("cleans systemPromptOptions in place and returns undefined", async () => {
+      const systemPromptOptions = createOptions();
+      const result = await handler(harness, "before_agent_start")({ systemPromptOptions }, {});
+
+      assert.equal(result, undefined);
+      assert.deepEqual(systemPromptOptions.selectedTools, builtinToolNames);
+      assert.deepEqual(systemPromptOptions.hiddenTools, []);
+      assert.deepEqual(systemPromptOptions.contextFiles, []);
+      assert.deepEqual(systemPromptOptions.skills, []);
+      assert.deepEqual(systemPromptOptions.sections, {});
+      assert.deepEqual(systemPromptOptions.promptGuidelines, []);
+      assert.equal(systemPromptOptions.appendSystemPrompt, "");
+    });
+
+    it("keeps only active built-in tool snippets and guidelines", async () => {
+      const systemPromptOptions = createOptions();
+      await handler(harness, "before_agent_start")({ systemPromptOptions }, {});
+
+      assert.deepEqual(systemPromptOptions.toolSnippets, {
+        read: "Read files",
+        bash: "Run commands",
+      });
+      assert.deepEqual(systemPromptOptions.toolGuidelines, {
+        read: ["Use read"],
+        edit: ["Use edit"],
+      });
+    });
+
+    it("does not add toolSnippets or toolGuidelines when they are absent", async () => {
+      const systemPromptOptions: Record<string, unknown> = {};
+      await handler(harness, "before_agent_start")({ systemPromptOptions }, {});
+
+      assert.equal("toolSnippets" in systemPromptOptions, false);
+      assert.equal("toolGuidelines" in systemPromptOptions, false);
+    });
   });
 
   it("before_provider_request preserves messages, filters tools, and sets reasoning_effort", () => {

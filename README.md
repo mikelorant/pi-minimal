@@ -21,23 +21,30 @@ Then run `pi --bare` or `pi --minimal`.
 
 ## Modes
 
-| Flag        | System prompt                | Tools                                    |
-| ----------- | ---------------------------- | ---------------------------------------- |
-| `--bare`    | Configured `systemPrompt`    | Configured `allowedTools` (none default) |
-| `--minimal` | Pi's default system prompt   | Pi's active built-in tools only          |
+- `--bare`: just the model. Your own short system prompt, no tools by
+  default.
+- `--minimal`: Pi's own clean default prompt and built-in tools. Nothing
+  from extensions, `AGENTS.md`, or skills.
+- Both flags: `--bare` wins.
+- Neither flag: the extension does nothing.
 
-Both modes switch to the configured model (`llama-swap/local` by
-default; errors if it is not registered), apply the configured
-`thinkingLevel`, and set `reasoning_effort` on provider requests from
-`reasoningEffort`. If both flags are passed, `--bare` wins. Without
-either flag the extension does nothing.
+| | `--bare` | `--minimal` |
+| --- | --- | --- |
+| **System prompt** | Replaced with the configured `systemPrompt` | Pi's default prompt, rebuilt from only the active built-in tools |
+| **`AGENTS.md`, skills, extension prompt injections** | Dropped (the whole prompt is replaced) | Dropped (context files, skills, extension sections, guidelines, and appended prompts are cleared) |
+| **Active tools** | Configured `allowedTools` (none by default) | Pi's currently active built-in tools only |
+| **Extension / MCP tools** | Removed from provider requests | Disabled and removed from provider requests |
+| **Model** | Configured `provider` / `modelId` (`llama-swap/local`); errors if not registered | Same |
+| **Thinking** | `thinkingLevel` applied (`off` by default) | Same |
+| **Reasoning effort** | `reasoning_effort` set from `reasoningEffort` (`none` by default) | Same |
+| **Config fields used** | `provider`, `modelId`, `systemPrompt`, `thinkingLevel`, `reasoningEffort`, `allowedTools` | `provider`, `modelId`, `thinkingLevel`, `reasoningEffort` |
 
 ### `--bare`
 
-Nothing but the model: no tools unless listed in `allowedTools`, and the
-system prompt is replaced with the configured one, `You are a concise
-assistant.` by default. All other tool definitions are stripped from
-provider requests.
+- No tools unless listed in `allowedTools`.
+- System prompt is the configured one: `You are a concise assistant.` by
+  default.
+- All other tool definitions are stripped from provider requests.
 
 ```sh
 pi --bare
@@ -45,12 +52,13 @@ pi --bare
 
 ### `--minimal`
 
-Pi as usual, but trimmed: Pi's default system prompt is kept and only
-Pi's currently active built-in tools (`read`, `bash`, `edit`, `write`,
-...) stay enabled. Built-in tools that are off by default (such as
-`grep`, `find`, `ls`) are not turned on, but are kept if you enabled
-them with `--tools` or `defaultTools`. Tools from extensions and MCP
-servers are disabled and removed from provider requests. `allowedTools` and `systemPrompt` are not used.
+- Keeps Pi's default system prompt, built from the active built-in
+  tools (`read`, `bash`, `edit`, `write`, ...).
+- Built-in tools that are off by default (`grep`, `find`, `ls`) stay off,
+  unless you enabled them with `--tools` or `defaultTools`.
+- Extensions such as `context-mode` and `pi-subagents` can no longer
+  add conflicting tool instructions to the prompt.
+- `allowedTools` and `systemPrompt` are not used.
 
 ```sh
 pi --minimal
@@ -71,34 +79,44 @@ Defaults live in [`config.json`](config.json):
 }
 ```
 
-- `thinkingLevel` is passed to Pi's `setThinkingLevel`. It must be one of
-  `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, or `max`. `"off"` is
-  Pi's `ThinkingLevel` for disabling thinking, including on OpenAI
-  endpoints.
-- `reasoningEffort` is written to the provider payload's
-  `reasoning_effort` field. This is the raw wire value, so OpenAI uses
-  `"none"` (not `"off"`) to disable reasoning; other values include
-  `"minimal"`, `"low"`, `"medium"`, `"high"`, and `"xhigh"`.
-- `allowedTools` (`--bare` only) is passed to Pi's `setActiveTools` and
-  used to filter the provider payload's `tools`. An empty array disables all tools and removes
-  every tool-related field from the payload. For example,
-  `"allowedTools": ["read", "grep"]` enables only `read` and `grep`.
+| Field | Default | Valid values | Used by |
+| --- | --- | --- | --- |
+| `provider` | `llama-swap` | Non-empty string | `--bare`, `--minimal` |
+| `modelId` | `local` | Non-empty string | `--bare`, `--minimal` |
+| `systemPrompt` | `You are a concise assistant.` | Non-empty string | `--bare` |
+| `thinkingLevel` | `off` | `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` | `--bare`, `--minimal` |
+| `reasoningEffort` | `none` | Non-empty string, sent as the raw `reasoning_effort` value (for example `none`, `minimal`, `low`, `medium`, `high`, `xhigh`) | `--bare`, `--minimal` |
+| `allowedTools` | `[]` | Array of non-empty strings; `[]` disables all tools | `--bare` |
 
-Override any subset of these fields in either of these optional files.
-Later entries win, field by field:
+Notes:
+
+- `thinkingLevel` goes to Pi's `setThinkingLevel`. `off` disables
+  thinking.
+- `reasoningEffort` is the wire value, so OpenAI uses `none`, not `off`.
+- `allowedTools` goes to Pi's `setActiveTools` and filters the provider
+  payload's `tools`. An empty list also removes every tool-related field.
+
+### Overrides
+
+Later files win, field by field:
 
 1. `config.json` in the package (defaults)
 2. `~/.pi/agent/minimal.json` (user; honours `PI_CODING_AGENT_DIR`)
 3. `<project>/.pi/minimal.json` (project)
 
-For example, `.pi/minimal.json` containing `{ "modelId": "other" }` keeps
-the default provider and system prompt. `allowedTools` replaces the
-whole list rather than merging, so `{ "allowedTools": ["read"] }` overrides
-`[]` and `{ "allowedTools": [] }` overrides a previous list.
-`provider`, `modelId`, `systemPrompt`, and `reasoningEffort` must be
-non-empty strings, `thinkingLevel` must be a valid level, and
-`allowedTools` must be an array of non-empty strings; invalid JSON or
-values make `--bare` and `--minimal` fail with an error naming the file.
+`allowedTools` replaces the whole list instead of merging. Invalid JSON
+or values make `--bare` and `--minimal` fail with an error naming the
+file.
+
+Example `.pi/minimal.json`: keep the default provider and system prompt,
+and use a different model and tools.
+
+```json
+{
+  "modelId": "other",
+  "allowedTools": ["read", "grep"]
+}
+```
 
 ## Tests
 

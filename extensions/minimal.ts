@@ -66,7 +66,7 @@ export default function (pi: ExtensionAPI) {
     applySessionOverrides(mode, config);
   });
 
-  pi.on("before_agent_start", async (_, ctx) => {
+  pi.on("before_agent_start", async (event, ctx) => {
     const mode = getMode();
     if (!mode) return;
 
@@ -74,8 +74,34 @@ export default function (pi: ExtensionAPI) {
 
     applySessionOverrides(mode, cfg);
 
-    // --minimal keeps Pi's default system prompt.
-    if (mode === "minimal") return undefined;
+    // --minimal keeps Pi's default system prompt but strips everything
+    // extensions, context files, and skills add to it.
+    if (mode === "minimal") {
+      const options = event.systemPromptOptions;
+      if (options) {
+        const targetSet = new Set(getTargetTools(mode, cfg));
+        const keepTargetKeys = <T>(record: Record<string, T> | undefined) =>
+          record &&
+          Object.fromEntries(
+            Object.entries(record).filter(([name]) => targetSet.has(name)),
+          );
+
+        options.selectedTools = Array.from(targetSet);
+        options.hiddenTools = [];
+        options.contextFiles = [];
+        options.skills = [];
+        options.sections = {};
+        options.promptGuidelines = [];
+        options.appendSystemPrompt = "";
+        if (options.toolSnippets) {
+          options.toolSnippets = keepTargetKeys(options.toolSnippets);
+        }
+        if (options.toolGuidelines) {
+          options.toolGuidelines = keepTargetKeys(options.toolGuidelines);
+        }
+      }
+      return undefined;
+    }
 
     return { systemPrompt: cfg.systemPrompt };
   });

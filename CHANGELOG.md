@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.4.2]
+
+### Fixed
+
+- `--minimal` now cleans Pi's system prompt options before the prompt is
+  built: `AGENTS.md` and other context files, skills, extension prompt
+  sections, prompt guidelines, appended system prompt, hidden tools, and
+  tool snippets or guidelines for non-active tools are dropped. Extensions
+  such as `context-mode` and `pi-subagents` no longer inject conflicting
+  tool instructions.
+
+### Changed
+
+- README rewritten into shorter sections with a `--bare` vs `--minimal`
+  comparison table and a configuration field table.
+
 ## [0.4.1]
 
 ### Fixed
